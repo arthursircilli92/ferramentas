@@ -65,6 +65,22 @@ svg{display:block;width:100%;height:auto;position:relative}
 .src i{width:8px;height:8px;border-radius:50%;background:var(--mut)}
 .src.on i{background:var(--high);box-shadow:0 0 0 4px #ff5d5d22;animation:pulse 1.4s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 7px #ff5d5d00}}
+.dir{position:relative;display:flex;justify-content:center;margin-top:10px;min-height:38px}
+.dir span{display:inline-flex;align-items:center;gap:8px;padding:6px 16px;border-radius:999px;font-weight:800;font-size:17px;color:var(--st);background:var(--card2);border:1.5px solid var(--st);transition:color .25s,border-color .25s}
+.dir span svg{width:18px;height:18px}
+.dir.idle span{border-color:var(--line);color:var(--mut);font-weight:600;font-size:15px}
+.lane{position:relative;margin:16px 4px 0;padding:30px 0 22px}
+.lane .rail{position:relative;height:8px;border-radius:4px;background:linear-gradient(90deg,#4da3ff55,#4da3ff22 44%,#33e08a 50%,#ff5d5d22 56%,#ff5d5d55)}
+.lane .tk{position:absolute;top:50%;width:2px;height:14px;margin:-7px 0 0 -1px;background:#3a404c;border-radius:1px}
+.lane .tk.t{background:var(--ok);height:22px;margin-top:-11px;width:3px}
+.lane .lb{position:absolute;top:100%;transform:translateX(-50%);margin-top:10px;font-size:12px;color:var(--mut);white-space:nowrap}
+.lane .lb.t{color:var(--ok);font-weight:800;font-size:13px}
+.lane .cur{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transition:left .12s linear,opacity .3s;opacity:0}
+.lane .cur i{display:block;width:16px;height:16px;border-radius:50%;background:var(--st);border:3px solid var(--card);box-shadow:0 0 0 2px var(--st)}
+.lane .cur b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:8px;font-size:13px;font-weight:800;color:var(--st);white-space:nowrap;background:var(--card2);padding:2px 8px;border-radius:8px}
+.lane .cur.on{opacity:1}
+.lane .path{position:absolute;top:50%;height:4px;margin-top:-2px;background:var(--st);opacity:.5;border-radius:2px;transition:left .12s linear,width .12s linear}
+.lane .cap{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
 .micw{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:14px}
 .micb{width:64px;height:64px;border-radius:50%;border:2px solid var(--line);background:var(--card2);color:var(--mut);display:grid;place-items:center;transition:background .2s,color .2s,border-color .2s}
 .micb svg{width:28px;height:28px}
@@ -92,6 +108,13 @@ svg{display:block;width:100%;height:auto;position:relative}
   <div class="note">
     <div class="big" id="note">-</div>
     <div class="sol" id="sol">Toque uma corda</div>
+  </div>
+  <div class="dir idle" id="dir"><span>Toque uma corda</span></div>
+  <div class="lane" aria-hidden="true">
+    <div class="cap"><span>&larr; mais grave</span><span>mais agudo &rarr;</span></div>
+    <div class="rail" id="rail"></div>
+    <div class="path" id="path"></div>
+    <div class="cur" id="cur"><b id="curN">-</b><i></i></div>
   </div>
   <div class="micw">
     <button class="micb" id="mic" aria-label="Ativar microfone" aria-pressed="false"></button>
@@ -167,13 +190,27 @@ canvas{display:block;width:100%;height:64px;background:var(--card);border:1px so
 {
 const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const SOL=['Dó','Dó#','Ré','Ré#','Mi','Fá','Fá#','Sol','Sol#','Lá','Lá#','Si'];
+const FLAT=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const SOLF=['Dó','Réb','Ré','Mib','Mi','Fá','Solb','Sol','Láb','Lá','Sib','Si'];
 const PRESETS={
-  guitar:{name:'Violão / guitarra',notes:['E2','A2','D3','G3','B3','E4']},
-  dropd:{name:'Drop D',notes:['D2','A2','D3','G3','B3','E4']},
-  half:{name:'Meio tom abaixo',notes:['D#2','G#2','C#3','F#3','A#3','D#4']},
-  bass:{name:'Baixo 4 cordas',notes:['E1','A1','D2','G2']},
-  uke:{name:'Ukulele',notes:['G4','C4','E4','A4']}
+  guitar:{grp:'Violão / guitarra',name:'Padrão (E A D G B E)',notes:['E2','A2','D3','G3','B3','E4']},
+  half:{grp:'Violão / guitarra',name:'Meio tom abaixo - Mi bemol (Eb Ab Db Gb Bb Eb)',notes:['D#2','G#2','C#3','F#3','A#3','D#4'],flat:1},
+  whole:{grp:'Violão / guitarra',name:'Um tom abaixo - Ré (D G C F A D)',notes:['D2','G2','C3','F3','A3','D4']},
+  dropd:{grp:'Violão / guitarra',name:'Drop D (D A D G B E)',notes:['D2','A2','D3','G3','B3','E4']},
+  dropcs:{grp:'Violão / guitarra',name:'Drop C# (Db Ab Db Gb Bb Eb)',notes:['C#2','G#2','C#3','F#3','A#3','D#4'],flat:1},
+  dropc:{grp:'Violão / guitarra',name:'Drop C (C G C F A D)',notes:['C2','G2','C3','F3','A3','D4']},
+  openg:{grp:'Violão / guitarra',name:'Open G (D G D G B D)',notes:['D2','G2','D3','G3','B3','D4']},
+  opend:{grp:'Violão / guitarra',name:'Open D (D A D F# A D)',notes:['D2','A2','D3','F#3','A3','D4']},
+  opene:{grp:'Violão / guitarra',name:'Open E (E B E G# B E)',notes:['E2','B2','E3','G#3','B3','E4']},
+  dadgad:{grp:'Violão / guitarra',name:'DADGAD',notes:['D2','A2','D3','G3','A3','D4']},
+  bass:{grp:'Baixo',name:'Baixo 4 cordas (E A D G)',notes:['E1','A1','D2','G2']},
+  bassh:{grp:'Baixo',name:'Baixo meio tom abaixo (Eb Ab Db Gb)',notes:['D#1','G#1','C#2','F#2'],flat:1},
+  bass5:{grp:'Baixo',name:'Baixo 5 cordas (B E A D G)',notes:['B0','E1','A1','D2','G2']},
+  uke:{grp:'Outros',name:'Ukulele (G C E A)',notes:['G4','C4','E4','A4']},
+  cavaco:{grp:'Outros',name:'Cavaquinho (D G B D)',notes:['D4','G4','B4','D5']}
 };
+const nm=m=>(PRESETS[S.preset].flat?FLAT:NAMES)[((m%12)+12)%12];
+const sl=m=>(PRESETS[S.preset].flat?SOLF:SOL)[((m%12)+12)%12];
 const $=i=>document.getElementById(i);
 const OK=3;
 const fmt=(v,d=1)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -188,14 +225,27 @@ let strings=[],done=new Set();
 const freqOf=m=>S.a4*Math.pow(2,(m-69)/12);
 function build(){
   const p=PRESETS[S.preset];
-  strings=p.notes.map((n,i)=>{const m=midiOf(n);return{m,f:freqOf(m),name:NAMES[m%12],oct:Math.floor(m/12)-1,num:p.notes.length-i}});
+  strings=p.notes.map((n,i)=>{const m=midiOf(n);return{m,f:freqOf(m),name:nm(m),oct:Math.floor(m/12)-1,num:p.notes.length-i}});
   if(S.sel>=strings.length)S.sel=0;
+  laneM=null;buildLane(strings[S.sel].m);
   done.clear();
   const row=$('row');
   row.style.gridTemplateColumns=`repeat(${strings.length},minmax(0,1fr))`;
-  row.innerHTML=strings.map((s,i)=>`<button class="str" data-i="${i}" aria-label="Corda ${s.num}, ${SOL[s.m%12]}"><span class="n">${s.num}ª</span><b>${s.name}</b><small>${SOL[s.m%12]}</small><span class="w" style="height:${Math.max(1.5,5-i*.7)}px"></span></button>`).join('');
+  row.innerHTML=strings.map((s,i)=>`<button class="str" data-i="${i}" aria-label="Corda ${s.num}, ${sl(s.m)}"><span class="n">${s.num}ª</span><b>${s.name}</b><small>${sl(s.m)}</small><span class="w" style="height:${Math.max(1.5,5-i*.7)}px"></span></button>`).join('');
   $('a4v').textContent='A4 '+S.a4;
   updateMode();
+}
+const SPAN=4;
+const lx=semi=>50+Math.max(-SPAN,Math.min(SPAN,semi))/SPAN*46;
+let laneM=null;
+function buildLane(m){
+  if(laneM===m)return;laneM=m;
+  let h='';
+  for(let k=-SPAN;k<=SPAN;k++){
+    const x=lx(k),t=k===0?' t':'';
+    h+=`<span class="tk${t}" style="left:${x}%"></span><span class="lb${t}" style="left:${x}%">${nm(m+k)}</span>`;
+  }
+  $('rail').innerHTML=h;
 }
 function updateMode(){
   const man=S.mode==='manual';
@@ -205,7 +255,7 @@ function updateMode(){
   document.querySelectorAll('.str').forEach((b,i)=>b.classList.toggle('sel',man&&i===S.sel));
   if(demo)demo.step=99;
 }
-$('preset').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<option value="${k}">${p.name}</option>`).join('');
+$('preset').innerHTML=[...new Set(Object.values(PRESETS).map(p=>p.grp))].map(g=>`<optgroup label="${g}">`+Object.entries(PRESETS).filter(([,p])=>p.grp===g).map(([k,p])=>`<option value="${k}">${p.name}</option>`).join('')+'</optgroup>').join('');
 $('preset').value=S.preset;
 $('preset').onchange=e=>{S.preset=e.target.value;S.sel=0;save();build();reading=null};
 $('a4m').onclick=()=>{S.a4=Math.max(430,S.a4-1);save();build()};
@@ -299,7 +349,7 @@ function pluck(){
     if(S.mode==='manual')d.idx=S.sel;
     else{let n;do{n=Math.floor(Math.random()*strings.length)}while(n===d.idx&&strings.length>1);d.idx=n}
     const sgn=Math.random()<.5?-1:1,st=25+Math.random()*30;
-    d.offs=[sgn*st,sgn*st*.45,-sgn*st*.18,sgn*2,0,0];
+    d.offs=[sgn*(130+Math.random()*90),sgn*(60+Math.random()*20),sgn*st,sgn*st*.45,-sgn*st*.18,sgn*2,0,0];
   }
   const f=strings[d.idx].f*Math.pow(2,d.offs[d.step]/1200),t=ctx.currentTime;
   d.osc.frequency.setValueAtTime(f,t);
@@ -366,6 +416,8 @@ function render(){
       $('ic').innerHTML=DOT;$('cmdT').textContent=stream||demo?'Esperando som':'Pronto pra afinar';
       $('cmdS').textContent=stream||demo?'Toque a corda e deixe soar':'Toque no microfone embaixo do afinador';
       btns.forEach(b=>b.classList.remove('hit'));
+      $('dir').className='dir idle';$('dir').innerHTML='<span>'+(stream||demo?'Toque uma corda':'Ative o microfone')+'</span>';
+      $('cur').classList.remove('on');$('path').style.width='0';
     }
   }else{
     const r=reading,s=strings[r.idx],c=r.cents,ac=Math.abs(c);
@@ -373,7 +425,16 @@ function render(){
     const cls=ac<=OK?'ok':c<0?'low':'high';
     setState(cls,cls==='ok'?'var(--ok)':cls==='low'?'var(--low)':'var(--high)');
     $('note').innerHTML=`${s.name}<sub>${s.oct}</sub>`;
-    $('sol').textContent=`${s.num}ª corda · ${SOL[s.m%12]}`;
+    const mf=69+12*Math.log2(r.f/S.a4),mr=Math.round(mf),co=Math.floor(mr/12)-1;
+    $('sol').innerHTML=`Alvo: ${s.num}ª corda (${sl(s.m)}) · você está em <b style="color:var(--st)">${nm(mr)}${co} (${sl(mr)})</b>`;
+    buildLane(s.m);
+    const semi=c/100,x=lx(semi);
+    $('cur').classList.add('on');$('cur').style.left=x+'%';
+    $('curN').textContent=ac<=OK?'No ponto':nm(mr)+co+(Math.abs(semi)>SPAN?(semi<0?' ←':' →'):'');
+    $('path').style.left=Math.min(x,50)+'%';$('path').style.width=Math.abs(x-50)+'%';
+    const UP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',DN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>',CK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    $('dir').className='dir';
+    $('dir').innerHTML='<span>'+(cls==='ok'?CK+'Afinado':c<0?UP+'Aperte a corda':DN+'Solte a corda')+'</span>';
     $('cents').textContent=(c>0?'+':'')+Math.round(c);
     $('fHz').innerHTML=fmt(r.f)+'<em>Hz</em>';
     $('tHz').innerHTML=fmt(r.tgt)+'<em>Hz</em>';
